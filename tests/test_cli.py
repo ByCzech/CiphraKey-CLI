@@ -122,10 +122,11 @@ def test_phy_show_preserves_raw_profile(add_card, capsys):
     assert f"PHY TLV: {PROFILE.hex(' ')}" in output
 
 
-def test_dry_run_does_not_write(add_card, capsys):
+@pytest.mark.parametrize("options", [[], ["--yes"]])
+def test_dry_run_does_not_write(add_card, capsys, options):
     card = add_card()
 
-    assert main([*SET_BRIGHTNESS, "--dry-run"]) == 0
+    assert main([*SET_BRIGHTNESS, "--dry-run", *options]) == 0
 
     assert "LED brightness: 15 -> 48" in capsys.readouterr().out
     assert card.writes == []
@@ -154,6 +155,22 @@ def test_confirmed_write_changes_only_brightness(add_card, monkeypatch, capsys):
     assert card.writes == [expected]
     assert card.profile == expected
     assert "PHY profile verified" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("flag", ["--yes", "-y"])
+def test_yes_skips_terminal_confirmation(add_card, monkeypatch, capsys, flag):
+    card = add_card()
+    prompt = Mock(return_value="")
+    monkeypatch.setattr("builtins.input", prompt)
+
+    assert main([*SET_BRIGHTNESS, flag]) == 0
+
+    prompt.assert_not_called()
+    assert card.writes == [PROFILE.replace(b"\x05\x01\x0F", b"\x05\x01\x30")]
+    output = capsys.readouterr().out
+    assert "LED brightness: 15 -> 48" in output
+    assert "Confirm the write on the device when prompted." in output
+    assert "PHY profile verified." in output
 
 
 def test_declined_write_leaves_profile_unchanged(add_card, monkeypatch, capsys):

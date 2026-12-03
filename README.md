@@ -41,9 +41,10 @@ ciphrakey --serial 0123456789ABCDEF phy set-led --brightness 48
 With a single matching PC/SC device, the serial number is optional. For multiple
 devices, use `--serial HEX` or `--slot INDEX` (the zero-based PC/SC reader index).
 
-A brightness write previews the change and asks for confirmation. Confirm on the
-key when the firmware asks for User Presence. The command succeeds after a byte-
-for-byte PHY readback. The existing dimming option is preserved. If the result
+A brightness write previews the change and asks for confirmation. Use `--yes`
+(or `-y`) to skip the terminal prompt. Confirm on the key when the firmware asks
+for User Presence. The command succeeds after a byte-for-byte PHY readback.
+The existing dimming option is preserved. If the result
 is uncertain, run `phy show` on the same key to check its state before repeating
 the command.
 

@@ -161,12 +161,13 @@ def set_led(key, args):
     if args.dry_run:
         return
 
-    try:
-        answer = input("Apply this change? [y/N] ")
-    except EOFError:
-        answer = ""
-    if answer.strip().lower() not in ("y", "yes"):
-        raise CliError("PHY write cancelled.")
+    if not args.yes:
+        try:
+            answer = input("Apply this change? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            raise CliError("PHY write cancelled.")
     if key.get_phy().serialize() != original:
         raise CliError("The PHY profile changed after the preview. Read it again before writing.")
 
@@ -205,6 +206,7 @@ def build_parser():
     led = phy_commands.add_parser("set-led", help="change the LED brightness")
     led.add_argument("--brightness", type=brightness, metavar="0-255", required=True)
     led.add_argument("--dry-run", action="store_true", help="preview the change without writing")
+    led.add_argument("-y", "--yes", action="store_true", help="skip the terminal confirmation prompt")
     led.set_defaults(handler=set_led)
     return parser
 
