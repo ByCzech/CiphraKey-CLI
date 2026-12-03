@@ -18,6 +18,17 @@ python3 -m venv .venv
 A working PC/SC service and an accessible device are required. Activate the
 environment for the commands below, or use `.venv/bin/ciphrakey`.
 
+## Running from the source checkout
+
+If the `ciphrakey` library is already available to your Python interpreter,
+run the CLI from the root of this checkout:
+
+```sh
+PYTHONPATH=src python3 -m ciphrakey_cli info
+```
+
+Use the same arguments as for the installed `ciphrakey` command.
+
 ## Usage
 
 ```sh
