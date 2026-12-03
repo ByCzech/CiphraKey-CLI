@@ -1,3 +1,4 @@
+import json
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -134,7 +135,7 @@ def test_dry_run_does_not_write(add_card, capsys, options):
 
 @pytest.mark.parametrize(("profile", "error"), [
     (PROFILE + b"\x80\x01\xFF", "tag 0x80 could be lost"),
-    (PROFILE.replace(b"\x0B\x01\x0F", b""), "would add a USB interface mask"),
+    (PROFILE + b"\x09\x03foo", "normalize the USB product name"),
 ])
 def test_unsafe_profile_is_never_written(add_card, capsys, profile, error):
     card = add_card(profile=profile)
@@ -155,6 +156,85 @@ def test_confirmed_write_changes_only_brightness(add_card, monkeypatch, capsys):
     assert card.writes == [expected]
     assert card.profile == expected
     assert "PHY profile verified" in capsys.readouterr().out
+
+
+def test_set_led_on_an_unconfigured_key_uses_default_usb_mask(add_card, capsys):
+    profile = bytes.fromhex("0004FEFFFCFD 040116 06020000 0C0103")
+    card = add_card(profile=profile)
+
+    assert main([*SET_BRIGHTNESS, "--yes"]) == 0
+
+    expected = bytes.fromhex("0004FEFFFCFD 040116 050130 06020000 0B011F 0C0103")
+    assert card.writes == [expected]
+    assert "USB interfaces: unset -> 0x1F" in capsys.readouterr().out
+
+
+def test_phy_set_writes_selected_fields_in_firmware_order(add_card, capsys):
+    profile = bytes.fromhex("000410500407 040116 06028002 0A0480000000 0B010F 0C0101")
+    card = add_card(profile=profile)
+    args = [
+        "phy", "set", "--vidpid", "1209:2440", "--usb-product", "Test Key",
+        "--usb-interfaces", "0x05", "--led-gpio", "23", "--brightness", "48",
+        "--led-driver", "ws2812", "--led-order", "bgr", "--led-dimmable", "off",
+        "--led-steady", "on", "--power-cycle-reset", "off", "--up-timeout", "20",
+        "--secp256k1", "on", "--yes",
+    ]
+
+    assert main([*args, "--dry-run"]) == 0
+    assert card.writes == []
+    assert "USB VID:PID: 1050:0407 -> 1209:2440" in capsys.readouterr().out
+
+    assert main(args) == 0
+
+    expected = bytes.fromhex(
+        "000412092440 040117 050130 0602800C 080114 "
+        "090954657374204B657900 0A0480000008 0B0105 0C020305"
+    )
+    assert card.writes == [expected]
+    assert "PHY profile verified" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("options", "error"), [
+    (["--usb-interfaces", "0x04"], "Keep the CCID interface enabled"),
+    (["--led-driver", "pimoroni", "--led-gpio", "0"], "between 1 and 28"),
+])
+def test_phy_set_rejects_unsupported_settings(add_card, capsys, options, error):
+    card = add_card()
+
+    assert main(["phy", "set", *options, "--yes"]) == 1
+
+    assert error in capsys.readouterr().err
+    assert card.writes == []
+
+
+def test_phy_export_and_apply_round_trip(add_card, capsys, tmp_path):
+    add_card()
+
+    assert main(["--serial", SERIAL, "phy", "export"]) == 0
+
+    export = capsys.readouterr().out
+    assert bytes.fromhex(json.loads(export)["tlv"]) == PROFILE
+    file = tmp_path / "phy.json"
+    file.write_text(export, encoding="utf-8")
+    card = add_card(OTHER_SERIAL, PROFILE.replace(b"\x05\x01\x0F", b"\x05\x01\x30"))
+
+    assert main(["--serial", OTHER_SERIAL, "phy", "apply", str(file), "--yes"]) == 0
+
+    assert card.writes == [PROFILE]
+
+
+def test_phy_apply_does_not_remove_an_active_presence_timeout(add_card, capsys, tmp_path):
+    profile = PROFILE.replace(b"\x0B\x01\x0F", b"\x08\x01\x0F\x0B\x01\x0F")
+    card = add_card(profile=profile)
+    file = tmp_path / "phy.json"
+    file.write_text(json.dumps({
+        "format": "ciphrakey-phy", "version": 1, "platform": "RP2350", "tlv": PROFILE.hex(),
+    }), encoding="utf-8")
+
+    assert main(["phy", "apply", str(file), "--yes"]) == 1
+
+    assert "nonzero timeout" in capsys.readouterr().err
+    assert card.writes == []
 
 
 @pytest.mark.parametrize("flag", ["--yes", "-y"])

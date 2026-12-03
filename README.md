@@ -38,10 +38,41 @@ ciphrakey --serial 0123456789ABCDEF phy set-led --brightness 48 --dry-run
 ciphrakey --serial 0123456789ABCDEF phy set-led --brightness 48
 ```
 
+## Configure a key
+
+`phy set` updates the specified PHY settings in one write. Start with a
+preview, and repeat without `--dry-run` to apply the changes:
+
+```sh
+ciphrakey phy set --brightness 48 --led-order grb --up-timeout 20 --dry-run
+ciphrakey phy set --usb-product 'Test Key' --dry-run
+ciphrakey phy set --help
+```
+
+Use `--vidpid VID:PID` for explicit USB IDs or `--vendor NAME` for a known
+preset. USB interface mask bits are `0x01` for CCID, `0x02` for WebCCID/WCID,
+`0x04` for FIDO HID, `0x08` for the keyboard and `0x10` for networking on
+builds that implement it. Keep CCID enabled for PC/SC access. A USB ID change
+can require adjusting host permissions or the CCID reader configuration.
+Reconnect the key after changing USB settings or LED hardware.
+
+Use the LED driver and GPIO for your board. CYW43 requires a build for a
+Wi-Fi board, and NeoPixel is for ESP builds. The timeout for User Presence
+can be set to 1–255 seconds.
+
+Export the current profile as versioned JSON and use it to configure a key on
+the same MCU platform. Use profiles from the same board type so the GPIO and
+driver settings match:
+
+```sh
+ciphrakey phy export > phy.json
+ciphrakey phy apply phy.json --dry-run
+```
+
 With a single matching PC/SC device, the serial number is optional. For multiple
 devices, use `--serial HEX` or `--slot INDEX` (the zero-based PC/SC reader index).
 
-A brightness write previews the change and asks for confirmation. Use `--yes`
+A PHY write previews the change and asks for confirmation. Use `--yes`
 (or `-y`) to skip the terminal prompt. Confirm on the key when the firmware asks
 for User Presence. The command succeeds after a byte-for-byte PHY readback.
 The existing dimming option is preserved. If the result
