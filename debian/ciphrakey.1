@@ -1,0 +1,51 @@
+.TH CIPHRAKEY 1 "December 2026" "CiphraKey CLI" "User Commands"
+.SH NAME
+ciphrakey \- inspect and configure CiphraKey devices over PC/SC
+.SH SYNOPSIS
+.B ciphrakey
+[\fB\-\-serial\fR \fIHEX\fR | \fB\-\-slot\fR \fIINDEX\fR]
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B ciphrakey
+uses the Rescue applet to inspect a device and manage its physical (PHY)
+configuration. It requires a running PC/SC service and an accessible CCID
+interface. Select the key by hardware serial number or zero-based PC/SC slot
+index when multiple devices are connected.
+.SH COMMANDS
+.TP
+.B info
+Show device identity, firmware version and Secure Boot status.
+.TP
+.B phy show
+Show the current PHY settings and raw TLV profile.
+.TP
+.B phy set
+Change the specified USB, LED, User Presence, reset or curve settings.
+Run
+.B ciphrakey phy set \-\-help
+for the available options.
+.TP
+.BI "phy set-led \-\-brightness " LEVEL
+Set the LED brightness, from 0 to 255.
+.TP
+.B phy export
+Write a JSON PHY profile to standard output.
+.TP
+.BI "phy apply " FILE
+Apply a profile exported by
+.BR "phy export" .
+Use a profile for the same MCU platform and board wiring.
+.SH WRITE OPTIONS
+.TP
+.B \-\-dry-run
+Show the proposed changes without writing them.
+.TP
+.BR \-y ", " \-\-yes
+Skip the terminal prompt. Confirm on the key when the device requests
+User Presence.
+.PP
+After changing USB identity or interfaces, reconnect the key and check its
+configuration. Keep the CCID interface enabled to retain PC/SC access.
+.SH SEE ALSO
+.BR pcscd (8)

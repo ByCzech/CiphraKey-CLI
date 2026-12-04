@@ -1,0 +1,30 @@
+Source: ciphrakey-cli
+Section: utils
+Priority: optional
+Maintainer: NemaChybu team APT archive <maintainers@nemachybu.cz>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-ciphrakey (>= 1.3.2) <!nocheck>,
+ python3-pytest <!nocheck>,
+ python3-setuptools (>= 77),
+ python3-setuptools-scm (>= 8),
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/ByCzech/CiphraKey-CLI
+Vcs-Git: https://github.com/ByCzech/CiphraKey-CLI.git -b ciphrakey/develop
+Vcs-Browser: https://github.com/ByCzech/CiphraKey-CLI
+
+Package: ciphrakey-cli
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+Recommends: pcscd
+Description: command-line tool for managing CiphraKey devices
+ Show device information and inspect, change, export or restore the
+ physical configuration of CiphraKey devices over PC/SC. The tool
+ manages USB identity and interfaces, LED settings, user presence and
+ curve settings through the Rescue applet.

@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ciphrakey-cli"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Command-line management for CiphraKey devices"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -18,3 +18,5 @@ ciphrakey = "ciphrakey_cli:main"
 
 [project.urls]
 Repository = "https://github.com/ByCzech/CiphraKey-CLI"
+
+[tool.setuptools_scm]

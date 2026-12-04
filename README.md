@@ -4,30 +4,20 @@ Command-line management for CiphraKey devices through PC/SC.
 
 ## Installation
 
-Install the local CiphraKey-Python checkout with patches through 0015 applied
-together with this checkout. The library version remains 1.3.2 throughout that
-patch series.
-
-From the directory containing both repositories:
+On Debian, install `ciphrakey-cli` from the NemaChybu APT archive:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install ./CiphraKey-Python ./CiphraKey-CLI
+sudo apt install ciphrakey-cli
 ```
 
-A working PC/SC service and an accessible device are required. Activate the
-environment for the commands below, or use `.venv/bin/ciphrakey`.
-
-## Running from the source checkout
-
-If the `ciphrakey` library is already available to your Python interpreter,
-run the CLI from the root of this checkout:
+For a Python installation, install the release wheel in an environment where
+`ciphrakey` 1.3.2 or newer and its dependencies are available. For example:
 
 ```sh
-PYTHONPATH=src python3 -m ciphrakey_cli info
+pip install ./ciphrakey_cli-0.1.0-py3-none-any.whl
 ```
 
-Use the same arguments as for the installed `ciphrakey` command.
+A running PC/SC service and access to the key's CCID interface are required.
 
 ## Usage
 

@@ -1,0 +1,7 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = ciphrakey-cli
+export PYBUILD_TEST_PYTEST = 1
+
+%:
+	dh $@ --buildsystem=pybuild

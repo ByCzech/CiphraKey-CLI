@@ -1,0 +1,15 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: CiphraKey-CLI
+Source: https://github.com/ByCzech/CiphraKey-CLI
+
+Files: *
+Copyright: 2026 Jaroslav Mikulík
+License: AGPL-3.0-only
+
+License: AGPL-3.0-only
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published
+ by the Free Software Foundation, version 3.
+ .
+ On Debian systems, the full text of the GNU Affero General Public License
+ version 3 can be found in /usr/share/common-licenses/AGPL-3.0.
