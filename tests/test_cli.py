@@ -4,9 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from fido2.webauthn import Aaguid
 
-from ciphrakey import PhyData
+from ciphrakey import CiphraKey, PhyData
 from ciphrakey_cli import main
+from ciphrakey_cli import fido
 
 
 SERIAL = "C08A010BFDBDD3EC"
@@ -105,10 +107,77 @@ def test_multiple_candidates_are_closed(add_card, capsys):
     second.release.assert_called_once()
 
 
-def test_no_reader_does_not_fall_back_to_usb(add_card, capsys):
+@pytest.fixture
+def usb_cards(monkeypatch):
+    candidates = []
+    monkeypatch.setattr(CiphraKey, "_usb_candidates", staticmethod(lambda: iter(candidates)))
+    monkeypatch.setattr(CiphraKey, "_monitor_card", lambda self: None)
+    return candidates
+
+
+def test_phy_write_falls_back_to_direct_usb(add_card, usb_cards, capsys):
+    card = SimulatedCard(SERIAL, PROFILE)
+    usb_cards.append(card)
+
+    assert main(["phy", "set", "--vidpid", "2E8A:10FE", "--yes"]) == 0
+
+    assert card.writes == [PROFILE.replace(bytes.fromhex("10500407"), bytes.fromhex("2E8A10FE"))]
+    assert "PHY profile verified" in capsys.readouterr().out
+    card.release.assert_called_once()
+
+
+def test_explicit_pcsc_slot_does_not_fall_back(add_card, usb_cards, capsys):
+    card = SimulatedCard(SERIAL, PROFILE)
+    usb_cards.append(card)
+
+    assert main(["--slot", "0", "info"]) == 1
+
+    assert "PC/SC reader slot 0 not found" in capsys.readouterr().err
+    assert card.commands == []
+
+
+def test_info_falls_back_to_hid_and_keeps_serial_selection(add_card, usb_cards, monkeypatch, capsys):
+    monkeypatch.setattr(fido, "sys", SimpleNamespace(platform="linux"))
+    other = SimpleNamespace(path="/dev/hidraw1", serial_number=OTHER_SERIAL)
+    selected = SimpleNamespace(path="/dev/hidraw2", serial_number=SERIAL,
+                               vid=0x2E8A, pid=0x10FE, product_name="ByCzech CiphraKey")
+    device = Mock(device_version=(8, 2, 0))
+    open_device = Mock(return_value=device)
+    monkeypatch.setattr(fido, "list_descriptors", lambda: [other, selected])
+    monkeypatch.setattr(fido, "open_device", open_device)
+    info = SimpleNamespace(aaguid=Aaguid(fido.CIPHRAKEY_AAGUID), versions=["FIDO_2_1"])
+    monkeypatch.setattr(fido, "Ctap2", lambda _: SimpleNamespace(info=info))
+
+    assert main(["--serial", SERIAL, "info"]) == 0
+
+    output = capsys.readouterr().out
+    assert "Transport: FIDO HID" in output
+    assert "USB VID:PID: 2E8A:10FE" in output
+    assert "FIDO versions: FIDO_2_1" in output
+    assert "Secure Boot" not in output
+    open_device.assert_called_once_with("/dev/hidraw2")
+    device.close.assert_called_once()
+
+
+def test_ambiguous_usb_does_not_fall_back_to_hid(add_card, usb_cards, monkeypatch, capsys):
+    usb_cards.extend([SimulatedCard(SERIAL, PROFILE), SimulatedCard(OTHER_SERIAL, PROFILE)])
+    list_hid = Mock()
+    monkeypatch.setattr(fido, "list_descriptors", list_hid)
+
     assert main(["info"]) == 1
 
+    assert "Multiple CiphraKeys" in capsys.readouterr().err
+    list_hid.assert_not_called()
+
+
+def test_phy_never_falls_back_to_hid(add_card, usb_cards, monkeypatch, capsys):
+    list_hid = Mock()
+    monkeypatch.setattr(fido, "list_descriptors", list_hid)
+
+    assert main(["phy", "show"]) == 1
+
     assert "No CiphraKey found through PC/SC" in capsys.readouterr().err
+    list_hid.assert_not_called()
 
 
 def test_phy_show_preserves_raw_profile(add_card, capsys):

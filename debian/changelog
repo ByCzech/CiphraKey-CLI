@@ -1,3 +1,10 @@
+ciphrakey-cli (0.2.0-1) trixie; urgency=medium
+
+  * Fall back to direct USB Rescue for device and PHY management.
+  * Show FIDO authenticator information over Linux hidraw.
+
+ -- NemaChybu team APT archive <maintainers@nemachybu.cz>  Fri, 04 Dec 2026 04:26:28 +0100
+
 ciphrakey-cli (0.1.0-1) trixie; urgency=medium
 
   * Initial Debian release with PC/SC diagnostics and PHY profile management.

@@ -1,21 +1,33 @@
 .TH CIPHRAKEY 1 "December 2026" "CiphraKey CLI" "User Commands"
 .SH NAME
-ciphrakey \- inspect and configure CiphraKey devices over PC/SC
+ciphrakey \- inspect and configure CiphraKey devices
 .SH SYNOPSIS
 .B ciphrakey
 [\fB\-\-serial\fR \fIHEX\fR | \fB\-\-slot\fR \fIINDEX\fR]
+[\fB\-\-transport\fR \fITRANSPORT\fR]
 .I command
 .RI [ options ]
 .SH DESCRIPTION
 .B ciphrakey
 uses the Rescue applet to inspect a device and manage its physical (PHY)
-configuration. It requires a running PC/SC service and an accessible CCID
-interface. Select the key by hardware serial number or zero-based PC/SC slot
-index when multiple devices are connected.
+configuration. The default transport is PC/SC with direct USB Rescue as
+a fallback. On Linux,
+.B info
+can then fall back to FIDO HID. Use
+.B \-\-transport
+with
+.BR auto ,
+.BR pcsc ,
+.BR usb ,
+or
+.B hid
+to select the transport. Select the key by hardware serial number or by
+zero-based slot index for PC/SC access.
 .SH COMMANDS
 .TP
 .B info
-Show device identity, firmware version and Secure Boot status.
+Show device identity, firmware version and Secure Boot status over Rescue.
+FIDO HID shows USB identity, firmware version, AAGUID and FIDO versions.
 .TP
 .B phy show
 Show the current PHY settings and raw TLV profile.
@@ -46,6 +58,7 @@ Skip the terminal prompt. Confirm on the key when the device requests
 User Presence.
 .PP
 After changing USB identity or interfaces, reconnect the key and check its
-configuration. Keep the CCID interface enabled to retain PC/SC access.
+configuration. Keep CCID enabled for PC/SC. Direct USB Rescue uses both CCID
+and WebCCID.
 .SH SEE ALSO
 .BR pcscd (8)

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Jaroslav Mikulík
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import json
 from pathlib import Path
 import re
@@ -11,7 +11,9 @@ import sys
 from ciphrakey import (
     APDUResponse,
     CiphraKey,
+    CiphraKeyAmbiguousDeviceError,
     CiphraKeyError,
+    CiphraKeyInvalidStateError,
     CiphraKeyNotFoundError,
     CiphraKeyOutcomeUnknownError,
     KnownVendor,
@@ -23,6 +25,7 @@ from ciphrakey import (
     PhyUsbItf,
     Platform,
 )
+from .fido import FidoUnavailable, read_fido_info
 
 PHY_TAG_ORDER = (
     PhyTag.VIDPID, PhyTag.LED_GPIO, PhyTag.LED_BTNESS, PhyTag.OPTS,
@@ -36,6 +39,10 @@ VENDORS = KnownVendor.get_all()
 
 
 class CliError(Exception):
+    pass
+
+
+class RescueUnavailable(CliError):
     pass
 
 
@@ -89,12 +96,12 @@ def presence_timeout(value):
 
 
 @contextmanager
-def open_key(slot, serial):
+def open_pcsc_key(slot, serial):
     try:
         from smartcard.Exceptions import SmartcardException
         from smartcard.System import readers
     except ImportError as exc:
-        raise CliError(f"Unable to load PC/SC support: {exc}") from exc
+        raise RescueUnavailable(f"Unable to load PC/SC support: {exc}") from exc
 
     with ExitStack() as sessions:
         selected = None
@@ -111,12 +118,46 @@ def open_key(slot, serial):
                 if selected is not None:
                     raise CliError("Multiple CiphraKeys match. Select one with --serial or --slot.")
                 selected = candidate
-        except SmartcardException as exc:
-            raise CliError(f"PC/SC error: {exc}") from exc
+        except CiphraKeyAmbiguousDeviceError:
+            raise
+        except (SmartcardException, CiphraKeyInvalidStateError) as exc:
+            error = CliError if selected is not None else RescueUnavailable
+            raise error(f"PC/SC error: {exc}") from exc
         if selected is None:
             target = f" with serial number {serial:016X}" if serial is not None else ""
-            raise CliError(f"No CiphraKey{target} found through PC/SC.")
+            raise RescueUnavailable(f"No CiphraKey{target} found through PC/SC.")
         yield selected
+
+
+@contextmanager
+def open_key(slot, serial, transport):
+    with ExitStack() as sessions:
+        pcsc_error = None
+        if transport != "usb":
+            try:
+                key = sessions.enter_context(open_pcsc_key(slot, serial))
+            except RescueUnavailable as exc:
+                if transport == "pcsc" or slot is not None:
+                    raise
+                pcsc_error = exc
+            else:
+                yield key
+                return
+
+        try:
+            key = CiphraKey(force_rescue=True, serial_number=serial)
+        except CiphraKeyAmbiguousDeviceError:
+            raise
+        except (CiphraKeyNotFoundError, CiphraKeyInvalidStateError, OSError) as exc:
+            prefix = f"{pcsc_error} " if pcsc_error else ""
+            raise RescueUnavailable(f"{prefix}USB Rescue: {exc}") from exc
+        with closing(key):
+            yield key
+
+
+def show_fido_info(serial):
+    for label, value in read_fido_info(serial):
+        print(f"{label}: {value}")
 
 
 def show_info(key, args):
@@ -333,9 +374,11 @@ def add_write_options(parser):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Manage CiphraKey devices through PC/SC.")
+    parser = argparse.ArgumentParser(description="Manage CiphraKey devices.")
     parser.add_argument("--serial", type=serial_number, metavar="HEX", help="select a key by serial number")
     parser.add_argument("--slot", type=reader_slot, metavar="INDEX", help="use a specific PC/SC reader slot")
+    parser.add_argument("--transport", choices=("auto", "pcsc", "usb", "hid"), default="auto",
+                        help="select a transport (default: auto; hid is for info on Linux)")
     commands = parser.add_subparsers(dest="command", required=True)
     info = commands.add_parser("info", help="show device identity and Secure Boot status")
     info.set_defaults(handler=show_info)
@@ -382,11 +425,29 @@ def build_parser():
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.slot is not None and args.transport in ("usb", "hid"):
+        parser.error("--slot selects a PC/SC reader")
+    if args.transport == "hid" and args.command != "info":
+        parser.error("--transport hid supports only info")
     try:
-        with open_key(args.slot, args.serial) as key:
-            args.handler(key, args)
-    except (CliError, APDUResponse, CiphraKeyError, OSError, ValueError) as exc:
+        if args.transport == "hid":
+            show_fido_info(args.serial)
+        else:
+            with ExitStack() as sessions:
+                try:
+                    key = sessions.enter_context(open_key(args.slot, args.serial, args.transport))
+                except RescueUnavailable as exc:
+                    if args.transport != "auto" or args.slot is not None or args.command != "info" or sys.platform != "linux":
+                        raise
+                    try:
+                        show_fido_info(args.serial)
+                    except FidoUnavailable as hid_error:
+                        raise CliError(f"{exc}. {hid_error}") from hid_error
+                else:
+                    args.handler(key, args)
+    except (CliError, FidoUnavailable, APDUResponse, CiphraKeyError, OSError, ValueError) as exc:
         print(f"ciphrakey: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

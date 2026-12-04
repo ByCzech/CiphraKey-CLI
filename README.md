@@ -1,6 +1,6 @@
 # CiphraKey-CLI
 
-Command-line management for CiphraKey devices through PC/SC.
+Command-line management for CiphraKey devices over PC/SC or direct USB.
 
 ## Installation
 
@@ -11,35 +11,43 @@ sudo apt install ciphrakey-cli
 ```
 
 For a Python installation, install the release wheel in an environment where
-`ciphrakey` 1.3.2 or newer and its dependencies are available. For example:
+`ciphrakey` 1.3.3 or newer and its dependencies are available. For example:
 
 ```sh
-pip install ./ciphrakey_cli-0.1.0-py3-none-any.whl
+pip install ./ciphrakey_cli-0.2.0-py3-none-any.whl
 ```
 
-A running PC/SC service and access to the key's CCID interface are required.
+The default transport order is PC/SC, then direct USB Rescue if PC/SC
+cannot open a key. On Linux, `info` can also use FIDO HID when neither
+Rescue transport is available. USB Rescue needs access to the USB device
+and the key's CCID and WebCCID interfaces. FIDO HID needs access to the
+corresponding `/dev/hidraw*` node.
 
 ## Usage
 
 ```sh
 ciphrakey info
+ciphrakey --transport hid info
+ciphrakey --transport usb phy show
 ciphrakey --serial 0123456789ABCDEF phy show
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `info` | Show the platform, firmware product, hardware serial number, firmware version and build, and Secure Boot status. |
+| `info` | Show device identity and Secure Boot status over Rescue, or USB identity, firmware version, AAGUID and FIDO versions over HID. |
 | `phy show` | Show the PHY settings and the raw profile as hexadecimal TLV bytes. |
 | `phy set OPTIONS` | Change the specified PHY settings in one write. Unspecified settings retain their values. |
 | `phy set-led --brightness LEVEL` | Change just the brightness, using a level from 0 to 255. |
 | `phy export` | Print the current PHY profile as JSON. |
 | `phy apply FILE` | Apply a PHY profile exported by `phy export`. |
 
-With a single matching PC/SC device, device selection is optional. When
-multiple devices are connected, put `--serial HEX` or `--slot INDEX` before
-the command. The serial number may have a `0x` prefix. A slot is a
-zero-based index in the current PC/SC reader list. Use the hardware serial
-number to identify the same key after changing its USB VID, PID, or name.
+With a single matching device, device selection is optional. When multiple
+devices are connected, use `--serial HEX`. The serial number may have a
+`0x` prefix. `--slot INDEX` restricts access to the zero-based slot in the
+current PC/SC reader list. Use `--transport pcsc`, `--transport usb`, or
+`--transport hid` to select a transport explicitly. HID provides diagnostics
+for firmware with the current CiphraKey/Pico FIDO AAGUID. PHY commands need
+either Rescue transport.
 
 ## PHY settings
 
@@ -56,7 +64,7 @@ ciphrakey phy set --brightness 48 --led-order grb --up-timeout 20 --dry-run
 | `--vidpid VID:PID` | Set the USB vendor and product IDs. Use four hex digits per ID and a nonzero VID. |
 | `--vendor NAME` | Select a VID/PID pair from the table below. Use this option or `--vidpid`. |
 | `--usb-product NAME` | Set the USB product string to up to 31 ASCII characters. Quote names containing spaces. |
-| `--usb-interfaces MASK` | Set the complete USB interface mask. Use decimal or a `0x`-prefixed value. Keep the CCID bit enabled for PC/SC access. |
+| `--usb-interfaces MASK` | Set the complete USB interface mask. Use decimal or a `0x`-prefixed value. Keep CCID for PC/SC and keep CCID plus WebCCID for direct USB Rescue. |
 
 `--vendor` sets the USB IDs. The product string is configured separately,
 and the firmware supplies the protocols and FIDO AAGUID.
@@ -156,7 +164,8 @@ The JSON contains the format ID `ciphrakey-phy`, version `1`, the MCU
 platform, and the original profile TLV in hex. Apply profiles on the same
 MCU platform and use a matching board type so the LED driver and GPIO fit
 the hardware. Applying a profile replaces its settings together. An active
-User Presence timeout and PC/SC access must be retained.
+User Presence timeout and the CCID interface must be retained. Keep WebCCID
+enabled if you use direct USB Rescue.
 
 ### Preview, confirmation, and readback
 
